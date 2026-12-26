@@ -160,8 +160,10 @@ export default function App() {
               xpInLevel={xpInLevel}
               exerciseCount={state.exercises.length}
               mood={mood}
+              avatar={state.avatar}
               onMoodChange={setMood}
               onStartWorkout={startWorkout}
+              onOpenAvatarPicker={() => setShowAvatarPicker(true)}
             />
           )}
 

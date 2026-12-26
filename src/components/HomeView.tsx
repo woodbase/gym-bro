@@ -1,3 +1,4 @@
+import { AvatarIcon } from "./AvatarIcon";
 import type { Mood } from "../domain/types";
 
 interface HomeViewProps {
@@ -5,8 +6,10 @@ interface HomeViewProps {
   xpInLevel: number;
   exerciseCount: number;
   mood: Mood;
+  avatar?: string;
   onMoodChange: (m: Mood) => void;
   onStartWorkout: () => void;
+  onOpenAvatarPicker?: () => void;
 }
 
 export function HomeView({
@@ -14,13 +17,26 @@ export function HomeView({
   xpInLevel,
   exerciseCount,
   mood,
+  avatar,
   onMoodChange,
   onStartWorkout,
+  onOpenAvatarPicker,
 }: HomeViewProps) {
   return (
     <>
       <div className="gq-card gq-hero">
-        <div className="gq-mascot">🐱</div>
+        <button
+          type="button"
+          className="gq-mascot"
+          onClick={onOpenAvatarPicker}
+          title={onOpenAvatarPicker ? "Byt avatar" : undefined}
+          style={{
+            border: "2px solid rgba(202, 138, 4, 0.35)",
+            cursor: onOpenAvatarPicker ? "pointer" : "default",
+          }}
+        >
+          <AvatarIcon id={avatar} size={46} />
+        </button>
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 900, fontSize: 18, color: "#713f12" }}>
             Redo för dagens äventyr?
