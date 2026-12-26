@@ -20,7 +20,8 @@ export type GymAction =
   | { type: "IMPORT_REWARDS"; rewards: Reward[] }
   | { type: "UNLOCK_REWARD"; rewardId: string }
   | { type: "RELOCK_REWARD"; rewardId: string }
-  | { type: "SET_PARENT_PIN"; pin: string };
+  | { type: "SET_PARENT_PIN"; pin: string }
+  | { type: "SET_AVATAR"; avatar: string };
 
 function migrateInitialState(
   fallbackExercises: Exercise[],
@@ -39,6 +40,10 @@ function migrateInitialState(
         rewards: parsed.rewards?.length ? parsed.rewards : fallbackRewards,
         lastWeights: parsed.lastWeights ?? {},
         history: parsed.history ?? [],
+        avatar:
+          typeof parsed.avatar === "string" && parsed.avatar.length > 0
+            ? parsed.avatar
+            : "blue-shark",
         parentPin:
           typeof parsed.parentPin === "string" && parsed.parentPin.length > 0
             ? parsed.parentPin
@@ -59,6 +64,7 @@ function migrateInitialState(
         rewards: old.rewards?.length ? old.rewards : fallbackRewards,
         lastWeights: old.lastWeights ?? {},
         history: [],
+        avatar: "blue-shark",
         parentPin: PARENT_PIN,
         hasCustomPin: false,
       };
@@ -76,6 +82,7 @@ function migrateInitialState(
     rewards: fallbackRewards,
     lastWeights: {},
     history: [],
+    avatar: "blue-shark",
     parentPin: PARENT_PIN,
     hasCustomPin: false,
   };
@@ -150,6 +157,11 @@ function gymReducer(state: AppState, action: GymAction): AppState {
         parentPin: action.pin,
         hasCustomPin: true,
       };
+    case "SET_AVATAR":
+      return {
+        ...state,
+        avatar: action.avatar,
+      };
     default:
       return state;
   }
@@ -167,5 +179,9 @@ export function useGymState(
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [state]);
 
-  return { state, dispatch };
+  const setAvatar = (avatar: string) => {
+    dispatch({ type: "SET_AVATAR", avatar });
+  };
+
+  return { state, dispatch, setAvatar };
 }

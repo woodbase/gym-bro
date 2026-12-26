@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AVATAR_OPTIONS, AvatarIcon } from "./components/AvatarIcon";
 import { HomeView } from "./components/HomeView";
 import { ParentModal } from "./components/ParentModal";
 import { RewardsView } from "./components/RewardsView";
@@ -22,6 +23,7 @@ export default function App() {
   const [showConfetti, setShowConfetti] = useState(false);
   const [xpPop, setXpPop] = useState<string | null>(null);
   const [showParent, setShowParent] = useState(false);
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
 
   const xpPopTimer = useRef<number | null>(null);
 
@@ -129,13 +131,16 @@ export default function App() {
 
         <header className="gq-header">
           <div className="gq-brand">
-            <img
-              src="/gymbro.png"
-              alt="Gym Bro"
-              className="gq-brand-icon"
-            /> Gym Bro
+            <img src="/gymbro.png" alt="Gym Bro" className="gq-brand-icon" /> Gym Bro
           </div>
           <div className="gq-stats">
+            <button
+              className="gq-avatar-btn"
+              onClick={() => setShowAvatarPicker(true)}
+              title="Byt avatar"
+            >
+              <AvatarIcon id={state.avatar} size={28} />
+            </button>
             <div className="gq-pill">⭐ {state.stamps}</div>
             <div className="gq-pill">Lv {level}</div>
             <button
@@ -217,6 +222,37 @@ export default function App() {
             Belöningar
           </button>
         </nav>
+
+        {showAvatarPicker && (
+          <div
+            className="gq-modal-backdrop"
+            onClick={() => setShowAvatarPicker(false)}
+          >
+            <div className="gq-modal" onClick={(e) => e.stopPropagation()}>
+              <h3>Välj din avatar</h3>
+              <div className="gq-avatar-grid">
+                {AVATAR_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    className={`gq-avatar-option ${
+                      state.avatar === opt.id ? "active" : ""
+                    }`}
+                    onClick={() => {
+                      dispatch({ type: "SET_AVATAR", avatar: opt.id });
+                      setShowAvatarPicker(false);
+                    }}
+                  >
+                    <AvatarIcon id={opt.id} size={44} />
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+              <button className="gq-btn" onClick={() => setShowAvatarPicker(false)}>
+                Stäng
+              </button>
+            </div>
+          </div>
+        )}
 
         {showParent && (
           <ParentModal

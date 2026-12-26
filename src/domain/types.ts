@@ -45,4 +45,5 @@ export interface AppState {
   history: SessionWeightEntry[];
   parentPin: string;
   hasCustomPin: boolean;
+  avatar?: string
 }
