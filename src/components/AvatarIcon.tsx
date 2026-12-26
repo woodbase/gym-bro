@@ -1,5 +1,3 @@
-import React from "react";
-
 export type AvatarId = "blue-shark" | "flex" | "lightning" | "trophy" | "cat" | "rocket";
 
 export const AVATAR_OPTIONS: { id: AvatarId; label: string }[] = [
