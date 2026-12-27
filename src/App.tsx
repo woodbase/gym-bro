@@ -1,18 +1,29 @@
-import { useEffect, useRef, useState } from "react";
-import { AVATAR_OPTIONS, AvatarIcon } from "./components/AvatarIcon";
-import { HomeView } from "./components/HomeView";
-import { ParentModal } from "./components/ParentModal";
-import { RewardsView } from "./components/RewardsView";
-import { WorkoutSessionView } from "./components/WorkoutSessionView";
-import { DEFAULT_EXERCISES, DEFAULT_REWARDS } from "./domain/defaults";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Exercise, Mood, Tab } from "./domain/types";
+import { pickBoostComment } from "./domain/boosts";
 import { useGymState } from "./hooks/useGymState";
 import { useRestTimer } from "./hooks/useRestTimer";
+import { PhoneFrame } from "./components/PhoneFrame";
+import { HomeView } from "./components/HomeView";
+import { WorkoutSessionView } from "./components/WorkoutSessionView";
 import "./styles/gymQuest.css";
 
+interface BoostBannerState {
+  title: string;
+  comment: string;
+  xp: number;
+}
+
 export default function App() {
-  const { state, dispatch } = useGymState(DEFAULT_EXERCISES, DEFAULT_REWARDS);
-  const timer = useRestTimer();
+  const {
+    state,
+    dispatch,
+    level,
+    xpInLevel,
+    setExerciseWeight,
+    toggleSetDone,
+    finishWorkout,
+  } = useGymState();
 
   const [tab, setTab] = useState<Tab>("home");
   const [mood, setMood] = useState<Mood>("pigg");
@@ -20,150 +31,148 @@ export default function App() {
   const [doneSets, setDoneSets] = useState<Record<string, boolean[]>>({});
   const [sessionWeights, setSessionWeights] = useState<Record<string, number>>({});
   const [showComplete, setShowComplete] = useState(false);
-  const [showConfetti, setShowConfetti] = useState(false);
-  const [xpPop, setXpPop] = useState<string | null>(null);
-  const [showParent, setShowParent] = useState(false);
-  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
 
-  const xpPopTimer = useRef<number | null>(null);
+  const [boostBanner, setBoostBanner] = useState<BoostBannerState | null>(null);
+  const lastBoostRef = useRef<string | undefined>(undefined);
+  const bannerTimeoutRef = useRef<number | null>(null);
+
+  const restTimer = useRestTimer();
 
   useEffect(() => {
     return () => {
-      if (xpPopTimer.current) window.clearTimeout(xpPopTimer.current);
+      if (bannerTimeoutRef.current !== null) {
+        window.clearTimeout(bannerTimeoutRef.current);
+      }
     };
   }, []);
 
-  const level = Math.floor(state.xp / 100) + 1;
-  const xpInLevel = state.xp % 100;
+  const totalSets = useMemo(
+    () => state.exercises.reduce((sum, ex) => sum + ex.sets, 0),
+    [state.exercises]
+  );
 
-  const triggerXpPop = (text: string) => {
-    setXpPop(text);
-    if (xpPopTimer.current) window.clearTimeout(xpPopTimer.current);
-    xpPopTimer.current = window.setTimeout(() => setXpPop(null), 1100);
-  };
+  const completedSets = useMemo(
+    () =>
+      Object.values(doneSets).reduce(
+        (sum, arr) => sum + arr.filter(Boolean).length,
+        0
+      ),
+    [doneSets]
+  );
 
-  const triggerConfetti = (ms = 2400) => {
-    setShowConfetti(true);
-    window.setTimeout(() => setShowConfetti(false), ms);
-  };
+  const progressPct =
+    totalSets > 0 ? Math.round((completedSets / totalSets) * 100) : 0;
 
-  const startWorkout = () => {
-    const initialWeights: Record<string, number> = {};
-    for (const ex of state.exercises) {
-      if (ex.trackWeight) {
-        initialWeights[ex.id] = state.lastWeights[ex.id] ?? ex.defaultWeightKg ?? 0;
-      }
+  const triggerBoostBanner = (title: string, xp: number) => {
+    const comment = pickBoostComment(lastBoostRef.current);
+    lastBoostRef.current = comment;
+    setBoostBanner({ title, comment, xp });
+
+    if (bannerTimeoutRef.current !== null) {
+      window.clearTimeout(bannerTimeoutRef.current);
     }
-    setSessionWeights(initialWeights);
-    setDoneSets({});
-    setActiveExIdx(0);
+    bannerTimeoutRef.current = window.setTimeout(() => {
+      setBoostBanner(null);
+    }, 5500);
+  };
+
+  const handleStartWorkout = () => {
     setShowComplete(false);
-    timer.skip();
+    setActiveExIdx(0);
     setTab("workout");
   };
 
   const handleChangeWeight = (exerciseId: string, kg: number) => {
-    const safeKg = Math.max(0, Number.isFinite(kg) ? Math.round(kg * 10) / 10 : 0);
+    const safeKg = Math.max(0, Math.round(kg * 2) / 2);
     setSessionWeights((prev) => ({ ...prev, [exerciseId]: safeKg }));
-    dispatch({ type: "SET_WEIGHT", exerciseId, weightKg: safeKg });
+    setExerciseWeight(exerciseId, safeKg);
   };
 
   const handleToggleSet = (ex: Exercise, setIdx: number) => {
-    const prevArr = doneSets[ex.id] || Array(ex.sets).fill(false);
-    const nextArr = [...prevArr];
-    const nowDone = !nextArr[setIdx];
-    nextArr[setIdx] = nowDone;
-    setDoneSets({ ...doneSets, [ex.id]: nextArr });
+    const currentArr =
+      doneSets[ex.id] ?? Array.from({ length: ex.sets }, () => false);
+    const nextVal = !currentArr[setIdx];
+    const nextArr = currentArr.map((v, idx) => (idx === setIdx ? nextVal : v));
 
-    if (nowDone) {
-      if (navigator.vibrate) navigator.vibrate(40);
-      const weightKg =
-        sessionWeights[ex.id] ?? state.lastWeights[ex.id] ?? ex.defaultWeightKg ?? 0;
-      const completedCount = nextArr.filter(Boolean).length;
+    setDoneSets((prev) => ({ ...prev, [ex.id]: nextArr }));
+    toggleSetDone(ex, setIdx, nextVal);
 
-      dispatch({
-        type: "COMPLETE_SET",
-        exerciseId: ex.id,
-        xpPerSet: ex.xpPerSet,
-        trackWeight: ex.trackWeight,
-        weightKg,
-        completedSetsInExercise: completedCount,
-      });
-      triggerXpPop(`+${ex.xpPerSet} XP`);
-      timer.start(ex.restSeconds);
+    if (nextVal) {
+      restTimer.start(ex.restSeconds);
+      const doneCount = nextArr.filter(Boolean).length;
+      if (doneCount === ex.sets) {
+        triggerBoostBanner(`Grymt jobbat! ${ex.name} klar!`, ex.xpPerSet);
+      }
     }
   };
 
-  const handleFinishWorkout = () => {
-    timer.skip();
-    setShowComplete(true);
-    triggerConfetti(3200);
-    if (navigator.vibrate) navigator.vibrate([80, 40, 80, 40, 160]);
-    dispatch({ type: "FINISH_WORKOUT" });
+  const handleNextExercise = () => {
+    restTimer.stop();
+    setActiveExIdx((idx) => Math.min(idx + 1, state.exercises.length - 1));
   };
 
-  const totalSets = state.exercises.reduce((acc, e) => acc + e.sets, 0);
-  const completedSetsCount = Object.values(doneSets).flat().filter(Boolean).length;
-  const progressPct =
-    totalSets > 0 ? Math.round((completedSetsCount / totalSets) * 100) : 0;
+  const handleFinishWorkout = () => {
+    restTimer.stop();
+    finishWorkout(sessionWeights);
+    setShowComplete(true);
+    triggerBoostBanner("Passet slutfört! +1 stämpel", 50);
+  };
+
+  const handleResetSession = () => {
+    restTimer.stop();
+    setDoneSets({});
+    setSessionWeights({});
+    setActiveExIdx(0);
+    setShowComplete(false);
+    dispatch({ type: "RESET_SESSION_UI" });
+  };
 
   return (
     <div className="gq-bg">
-      <div className="gq-phone">
-        {xpPop && <div className="gq-xp-pop">{xpPop} ✨</div>}
-
-        {showConfetti && (
-          <div className="gq-confetti">
-            {Array.from({ length: 28 }).map((_, i) => (
-              <span
-                key={i}
-                style={{
-                  left: `${(i * 3.7) % 100}%`,
-                  background: ["#fde047", "#14b8a6", "#fb7185", "#38bdf8", "#a855f7"][
-                    i % 5
-                  ],
-                  animationDelay: `${(i % 7) * 0.12}s`,
-                }}
-              />
-            ))}
-          </div>
-        )}
-
+      <PhoneFrame>
         <header className="gq-header">
           <div className="gq-brand">
-            <img src="/gymbro.png" alt="Gym Bro" className="gq-brand-icon" /> Gym Bro
+            <img
+              src="/gym-bro-icon.jpg"
+              alt="Gym Bro"
+              className="gq-brand-icon"
+            />
+            <span>Gym Bro</span>
           </div>
           <div className="gq-stats">
-            <button
-              className="gq-avatar-btn"
-              onClick={() => setShowAvatarPicker(true)}
-              title="Byt avatar"
-            >
-              <AvatarIcon id={state.avatar} size={28} />
-            </button>
             <div className="gq-pill">⭐ {state.stamps}</div>
             <div className="gq-pill">Lv {level}</div>
-            <button
-              className="gq-lock"
-              onClick={() => setShowParent(true)}
-              title="Föräldraläge"
-            >
-              🔒
-            </button>
           </div>
         </header>
 
-        <main className="gq-body">
+        {boostBanner && (
+          <div className="gq-boost-banner" role="status">
+            <div>
+              <div className="gq-boost-title">🔥 {boostBanner.title}</div>
+              <div className="gq-boost-sub">
+                {boostBanner.comment} <strong>+{boostBanner.xp} XP</strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="gq-boost-close"
+              aria-label="Stäng"
+              onClick={() => setBoostBanner(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        <main className="gq-main">
           {tab === "home" && (
             <HomeView
               level={level}
               xpInLevel={xpInLevel}
               exerciseCount={state.exercises.length}
               mood={mood}
-              avatar={state.avatar}
               onMoodChange={setMood}
-              onStartWorkout={startWorkout}
-              onOpenAvatarPicker={() => setShowAvatarPicker(true)}
+              onStartWorkout={handleStartWorkout}
             />
           )}
 
@@ -174,105 +183,64 @@ export default function App() {
               doneSets={doneSets}
               progressPct={progressPct}
               showComplete={showComplete}
-              timer={timer}
+              timer={{
+                isRunning: restTimer.isRunning,
+                remainingSeconds: restTimer.remainingSeconds,
+                totalSeconds: restTimer.totalSeconds,
+                onAddSeconds: restTimer.addSeconds,
+                onSkip: restTimer.stop,
+              }}
               lastWeights={state.lastWeights}
               sessionWeights={sessionWeights}
-              onSelectExercise={setActiveExIdx}
+              onSelectExercise={(idx) => {
+                restTimer.stop();
+                setActiveExIdx(idx);
+              }}
               onChangeWeight={handleChangeWeight}
               onToggleSet={handleToggleSet}
-              onNextExercise={() =>
-                setActiveExIdx((i) => Math.min(state.exercises.length - 1, i + 1))
-              }
+              onNextExercise={handleNextExercise}
               onFinishWorkout={handleFinishWorkout}
-              onGoToRewards={() => setTab("rewards")}
+              onGoToRewards={() => {
+                handleResetSession();
+                setTab("rewards");
+              }}
             />
           )}
 
           {tab === "rewards" && (
-            <RewardsView
-              stamps={state.stamps}
-              rewards={state.rewards}
-              onUnlock={(id) => {
-                dispatch({ type: "UNLOCK_REWARD", rewardId: id });
-                triggerConfetti(2200);
-              }}
-              onRelock={(id) => dispatch({ type: "RELOCK_REWARD", rewardId: id })}
-            />
+            <section className="gq-card">
+              <div className="gq-section-title">Belöningar</div>
+              <p className="gq-muted-copy">
+                Du har {state.stamps} stämplar sparade.
+              </p>
+            </section>
           )}
         </main>
 
-        <nav className="gq-nav">
+        <nav className="gq-nav" aria-label="Huvudmeny">
           <button
-            className={`gq-nav-btn ${tab === "home" ? "active" : ""}`}
+            type="button"
+            className={tab === "home" ? "active" : ""}
             onClick={() => setTab("home")}
           >
-            <span style={{ fontSize: 20 }}>🏠</span>
             Hem
           </button>
           <button
-            className={`gq-nav-btn ${tab === "workout" ? "active" : ""}`}
+            type="button"
+            className={tab === "workout" ? "active" : ""}
             onClick={() => setTab("workout")}
           >
-            <span style={{ fontSize: 20 }}>🗺️</span>
             Passet
           </button>
           <button
-            className={`gq-nav-btn ${tab === "rewards" ? "active" : ""}`}
+            type="button"
+            className={tab === "rewards" ? "active" : ""}
             onClick={() => setTab("rewards")}
           >
-            <span style={{ fontSize: 20 }}>🎁</span>
             Belöningar
           </button>
         </nav>
-
-        {showAvatarPicker && (
-          <div
-            className="gq-modal-backdrop"
-            onClick={() => setShowAvatarPicker(false)}
-          >
-            <div className="gq-modal" onClick={(e) => e.stopPropagation()}>
-              <h3>Välj din avatar</h3>
-              <div className="gq-avatar-grid">
-                {AVATAR_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    className={`gq-avatar-option ${
-                      state.avatar === opt.id ? "active" : ""
-                    }`}
-                    onClick={() => {
-                      dispatch({ type: "SET_AVATAR", avatar: opt.id });
-                      setShowAvatarPicker(false);
-                    }}
-                  >
-                    <AvatarIcon id={opt.id} size={44} />
-                    <span>{opt.label}</span>
-                  </button>
-                ))}
-              </div>
-              <button className="gq-btn" onClick={() => setShowAvatarPicker(false)}>
-                Stäng
-              </button>
-            </div>
-          </div>
-        )}
-
-        {showParent && (
-          <ParentModal
-            exercises={state.exercises}
-            rewards={state.rewards}
-            parentPin={state.parentPin}
-            hasCustomPin={state.hasCustomPin}
-            onClose={() => setShowParent(false)}
-            onSaveExercises={(exercises) => {
-              dispatch({ type: "IMPORT_EXERCISES", exercises });
-              setSessionWeights({});
-              setActiveExIdx(0);
-            }}
-            onSaveRewards={(rewards) => dispatch({ type: "IMPORT_REWARDS", rewards })}
-            onSavePin={(pin) => dispatch({ type: "SET_PARENT_PIN", pin })}
-          />
-        )}
-      </div>
+      </PhoneFrame>
     </div>
   );
 }
