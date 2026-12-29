@@ -1,6 +1,14 @@
-export type AvatarId = "blue-shark" | "flex" | "lightning" | "trophy" | "cat" | "rocket";
+export type AvatarId =
+  | "buff-shark"
+  | "blue-shark"
+  | "flex"
+  | "lightning"
+  | "trophy"
+  | "cat"
+  | "rocket";
 
 export const AVATAR_OPTIONS: { id: AvatarId; label: string }[] = [
+  { id: "buff-shark", label: "Gym-haj" },
   { id: "blue-shark", label: "Blå haj" },
   { id: "flex", label: "Styrka" },
   { id: "lightning", label: "Blixt" },
@@ -10,6 +18,24 @@ export const AVATAR_OPTIONS: { id: AvatarId; label: string }[] = [
 ];
 
 export function AvatarIcon({ id, size = 32 }: { id?: string; size?: number }) {
+  if (id === "buff-shark") {
+    return (
+      <img
+        src="/gymbro.png"
+        alt="Gym-haj"
+        width={size}
+        height={size}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: "24%",
+          objectFit: "cover",
+          display: "block",
+        }}
+      />
+    );
+  }
+
   if (id === "blue-shark") {
     return (
       <svg
@@ -65,7 +91,11 @@ export function AvatarIcon({ id, size = 32 }: { id?: string; size?: number }) {
   };
 
   return (
-    <span style={{ fontSize: size * 0.72, lineHeight: 1 }} role="img" aria-label="avatar">
+    <span
+      style={{ fontSize: size * 0.72, lineHeight: 1 }}
+      role="img"
+      aria-label="avatar"
+    >
       {emojiMap[id ?? ""] ?? "💪"}
     </span>
   );
